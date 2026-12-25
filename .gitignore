@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Xcode : réglages personnels et fichiers compilés
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.xcarchive
+*.xcresult
+
+# Éditeurs
+.vscode/
+.claude/settings.local.json
+
+# Sauvegardes exportées depuis l'app
+patrimoine-*.json
+a-importer.json
+investissements-*.csv
