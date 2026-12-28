@@ -35,18 +35,32 @@ struct Montant: View {
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 }
-struct Chiffre: Identifiable { var nom: String, valeur: String, couleur: Color = .primary; var id: String { nom } }
+struct Chiffre: Identifiable {
+    var nom: String, valeur: String, couleur: Color = .primary
+    /// Ouvre une explication : le montant porte alors un « i ».
+    var explique: (() -> Void)?
+    var id: String { nom }
+}
 struct Chiffres: View {
     var l: [Chiffre]
+    /// Suit la taille du texte : moins de colonnes plutôt que des montants coupés.
+    @ScaledMetric private var largeur = 96.0
+    init(l: [Chiffre]) { self.l = l }
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), alignment: .topLeading)], alignment: .leading, spacing: 14) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(largeur, 280)), alignment: .topLeading)], alignment: .leading, spacing: 14) {
             ForEach(l) { c in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(c.nom).font(.caption).foregroundStyle(.secondary)
-                    Text(c.valeur).font(.headline).monospacedDigit().foregroundStyle(c.couleur).lineLimit(1).minimumScaleFactor(0.7)
-                }.accessibilityElement(children: .combine)
+                if let f = c.explique { Button(action: f) { contenu(c) }.buttonStyle(.borderless).accessibilityHint("Explique le calcul") } else { contenu(c) }
             }
         }
+    }
+    private func contenu(_ c: Chiffre) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(c.nom).font(.caption).foregroundStyle(Color.secondary).multilineTextAlignment(.leading)
+            HStack(spacing: 4) {
+                Text(c.valeur).font(.headline).monospacedDigit().foregroundStyle(c.couleur).lineLimit(1).minimumScaleFactor(0.7)
+                if c.explique != nil { Image(systemName: "info.circle").font(.subheadline).foregroundStyle(.tint).accessibilityHidden(true) }
+            }
+        }.contentShape(.rect).accessibilityElement(children: .combine)
     }
 }
 struct Ligne<T: View>: View {

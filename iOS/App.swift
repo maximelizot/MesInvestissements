@@ -19,7 +19,8 @@ import LocalAuthentication
 enum Feuille: Identifiable, Hashable {
     case maj(String?), mouvement(String?, String?), valorisation(String, String), support(String?)
     case soldes(String?), banque(String?), compte(String?, banque: String?), solde(String, String)
-    case bien(String?), estimation(String, String?), remboursement(String, String?)
+    case bien(String?), estimation(String, String?), remboursement(String, String?), credit(bien: String, String?)
+    case prixDuBien
     case reglages
     var id: Self { self }
 }
@@ -50,7 +51,7 @@ struct RootView: View {
         #if DEBUG
         .overlay {
             if let e = UserDefaults.standard.string(forKey: "ecran") {
-                NavigationStack { switch e { case "historique": Historique(sel: nil); case "bien": BienVue(id: "i"); default: Explication(sel: nil) } }
+                NavigationStack { switch e { case "historique": Historique(sel: nil); case "bien": BienVue(id: "i"); case "studio": BienVue(id: "s"); case "emprunt": CapaciteEmprunt(store.simulation); default: Explication(sel: nil) } }
             }
         }
         #endif
@@ -66,6 +67,7 @@ struct RootView: View {
             case "support": .support(nil)
             case "soldes": .soldes(nil)
             case "bien": .bien(x.biens.first?.id)
+            case "prix": .prixDuBien
             case "reglages": .reglages
             default: nil
             }

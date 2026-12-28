@@ -22,6 +22,8 @@ App SwiftUI, sans compte ni serveur : les données restent sur l'iPhone. Les men
 1. Ancien iPhone : roue dentée > **Sauvegarder dans un fichier**, dans iCloud Drive. L'app le rappelle après 30 jours.
 2. Nouvel iPhone : installer l'app, puis **Importer une sauvegarde**.
 
+La saisie de l'écran **Capacité d'emprunt** reste sur l'iPhone et n'est pas dans la sauvegarde.
+
 Le fichier contient tous les montants en clair : ne pas le partager.
 
 ## Organisation du code

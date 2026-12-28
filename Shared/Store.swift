@@ -9,7 +9,11 @@ import Observation
     var message: Message?
     struct Message: Identifiable, Equatable { let id = UUID(); var texte: String; var avant: Donnees? }
 
+    /// Dernière saisie de la capacité d'emprunt : dans un fichier à part, absente de la sauvegarde.
+    private(set) var simulation = SaisieEmprunt()
+
     @ObservationIgnored private let url: URL
+    private var urlSimulation: URL { url.deletingPathExtension().appendingPathExtension("simulation.json") }
 
     /// Pour un widget, il suffira de placer ce fichier dans un conteneur partagé (App Group).
     nonisolated static var fichier: URL {
@@ -20,6 +24,7 @@ import Observation
 
     init(url: URL = Store.fichier) {
         self.url = url
+        if let d = try? Data(contentsOf: urlSimulation), let s = try? JSONDecoder().decode(SaisieEmprunt.self, from: d) { simulation = s }
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do { donnees = try Self.lis(Data(contentsOf: url)); calcul = Calcul(donnees) }
         catch {
@@ -30,7 +35,7 @@ import Observation
         }
     }
     #if DEBUG
-    init(demo: Donnees) { url = URL.temporaryDirectory.appending(path: "demo-\(UUID()).json"); donnees = demo; calcul = Calcul(demo) }
+    init(demo: Donnees) { url = URL.temporaryDirectory.appending(path: "demo-\(UUID()).json"); donnees = demo; calcul = Calcul(demo); if !demo.vide { simulation = .exemple } }
     #endif
 
     nonisolated static func lis(_ d: Data) throws -> Donnees { try JSONDecoder().decode(Donnees.self, from: d) }
@@ -55,6 +60,11 @@ import Observation
         do { try Self.ecris(x).write(to: url, options: .atomic) }
         catch { throw Invalide("Enregistrement impossible : \(error.localizedDescription)") }
         donnees = x
+    }
+    func retiens(_ s: SaisieEmprunt) {
+        guard s != simulation else { return }
+        simulation = s
+        do { try JSONEncoder().encode(s).write(to: urlSimulation, options: .atomic) } catch { erreur = "La simulation n’a pas pu être enregistrée : \(error.localizedDescription)" }
     }
     func importe(_ d: Data) throws {
         guard let x = try? Self.lis(d), !x.vide else { throw Invalide("Ce fichier n’est pas une sauvegarde valide.") }

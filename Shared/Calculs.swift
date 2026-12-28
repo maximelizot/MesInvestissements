@@ -38,8 +38,17 @@ struct Fiche: Identifiable {
     var net: Double { cents((val - reste) * q) }
     var remb: Double { cents(prets.reduce(0) { $0 + $1.remb }) }
     var emprunte: Double { cents(prets.reduce(0) { $0 + $1.p.montant }) }
-    var cout: Double { cents(prets.reduce(0) { $0 + $1.paye + $1.avenir }) }
+    var cout: Double { cents(prets.reduce(0) { $0 + $1.paye + $1.avenir + ($1.p.dossier ?? 0) }) }
     var mensualite: Double { cents(prets.reduce(0) { $0 + $1.mensualite }) }
+    var coutAchat: Double { cents(b.prix + b.notaire + b.travaux) }
+    var rendement: Rendement? { b.loc.map { Rendement(loyers: $0.loyers, charges: $0.charges, prix: b.prix, cout: coutAchat, mensualite: mensualite) } }
+}
+/// Rendement d'un bien loué, avant impôts. Loyers et charges sont par an, la mensualité par mois.
+struct Rendement: Equatable {
+    var loyers: Double, charges: Double, prix: Double, cout: Double, mensualite: Double
+    var brut: Double? { prix > 0 ? loyers / prix : nil }
+    var net: Double? { cout > 0 ? (loyers - charges) / cout : nil }
+    var cashflow: Double { cents((loyers - charges) / 12 - mensualite) }
 }
 struct LigneMvt: Identifiable { var k: String, m: Mouvement, s: Support; var id: String { s.id + k } }
 struct LigneValeur: Identifiable { var d: String, v: Double, s: Support; var id: String { s.id + d } }
@@ -199,7 +208,7 @@ struct Calcul {
 
     /// Tableau d'amortissement : une ligne par échéance ou remboursement anticipé.
     static func plan(_ p: Pret) -> [Echeance] {
-        let t = p.taux / 1200, dif = min(p.dif, p.mois - 1)
+        let t = p.taux / 1200, dif = min(p.dif, p.mois - 1), assr = p.assr == true ? p.tauxAss : nil
         var L: [Echeance] = [], ra = p.ra.sorted { ($0.value.d, $0.key) < ($1.value.d, $1.key) }.map(\.value)[...]
         var n = p.mois, reste = p.montant, mens: Double?, capi = 0.0 // capi : intérêts reportés, remboursés en premier
         func calc(_ r: Double, _ k: Int) -> Double { cents(t > 0 ? r * t / (1 - pow(1 + t, -Double(k))) : r / Double(k)) }
@@ -222,13 +231,13 @@ struct Calcul {
                 }
             }
             if reste <= 0 { break }
-            let int = cents(reste * t)
+            let int = cents(reste * t), ass = assr.map { Pret.assurance(reste, $0) } ?? p.ass
             if i < dif {
-                if p.dift == "t" { reste = cents(reste + int); capi = cents(capi + int); L.append(Echeance(d: d, int: 0, cap: 0, ass: p.ass, reste: reste)) }
-                else { paie(d, int, 0, p.ass) }
+                if p.dift == "t" { reste = cents(reste + int); capi = cents(capi + int); L.append(Echeance(d: d, int: 0, cap: 0, ass: ass, reste: reste)) }
+                else { paie(d, int, 0, ass) }
             } else {
                 let M = mens ?? calc(reste, n - i); mens = M
-                paie(d, int, i == n - 1 ? reste : min(reste, cents(M - int)), p.ass)
+                paie(d, int, i == n - 1 ? reste : min(reste, cents(M - int)), ass)
             }
             i += 1
         }
@@ -239,6 +248,13 @@ struct Calcul {
         func so(_ l: ArraySlice<Echeance>, _ k: KeyPath<Echeance, Double>) -> Double { cents(l.reduce(0) { $0 + $1[keyPath: k] }) }
         return EtatPret(p: p, reste: a.last?.reste ?? p.montant, remb: so(a, \.cap), paye: cents(so(a, \.int) + so(a, \.ass)), avenir: cents(so(z, \.int) + so(z, \.ass)),
                         prochaine: z.first { !$0.anticipe }, fin: L.last?.d)
+    }
+    func echeancier(_ p: Pret) -> [Echeance] { plans[p.id] ?? [] }
+    /// La plus forte échéance à venir : pendant un différé, la prochaine sous-estime la charge. 0 si le prêt est soldé.
+    /// La toute dernière est écartée : elle solde les arrondis et diffère de la mensualité affichée.
+    func mensualiteMax(_ p: Pret, _ d: String = Jour.aujourdhui) -> Double {
+        let l = echeancier(p).filter { $0.d > d && !$0.anticipe }.map { cents($0.int + $0.cap + $0.ass) }
+        return (l.count > 1 ? l.dropLast() : l[...]).max() ?? 0
     }
     func prets(_ b: Bien) -> [Pret] { x.prets.filter { $0.bien == b.id } }
     func fiche(_ b: Bien, _ d: String = Jour.aujourdhui) -> Fiche {

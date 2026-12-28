@@ -50,6 +50,10 @@ struct Explication: View {
         let f = c.fiches, ep = c.epargne(), im = c.immobilierNet
         if !f.isEmpty {
             r.append(L(titre: "Immobilier : valeur nette", valeur: Fmt.e0(im), formule: "(Valeur du bien − crédit restant) × part détenue" + f.map { "\n\($0.b.nom) : (\(e($0.val)) − \(e($0.reste))) × \(Fmt.champ($0.b.part)) % = \(e($0.net))" }.joined(), detail: "La valeur est ta dernière estimation, ou le prix d’achat si tu n’en as pas saisi. Les frais de notaire n’y comptent pas."))
+            for x in f {
+                guard let y = x.rendement, let brut = y.brut, let net = y.net else { continue }
+                r.append(L(titre: "Location : \(x.b.nom)", valeur: Fmt.pct(net, 1), formule: "Rendement brut = loyers par an ÷ prix d’achat\n\(e(y.loyers)) ÷ \(e(y.prix)) = \(Fmt.pct(brut, 1))\n\nRendement net de charges = (loyers − charges par an) ÷ coût total de l’achat\n(\(e(y.loyers)) − \(e(y.charges))) ÷ \(e(y.cout)) = \(Fmt.pct(net, 1))\n\nCash-flow = (loyers − charges par an) ÷ 12 − mensualité\n(\(e(y.loyers)) − \(e(y.charges))) ÷ 12 − \(e(y.mensualite)) = \(e(y.cashflow))", detail: "Avant impôts, pour le bien entier. Le coût total comprend les frais de notaire et les travaux."))
+            }
             if f.contains(where: { !$0.prets.isEmpty }) { r.append(L(titre: "Crédit", valeur: Fmt.e0(cents(f.reduce(0) { $0 + $1.reste })), formule: "Intérêts du mois = capital restant × taux ÷ 12\nCapital du mois = mensualité hors assurance − intérêts", detail: "Le capital restant baisse tout seul à chaque échéance passée. Le tableau de ta banque peut différer de quelques centimes, ou un peu plus si la première échéance ne couvre pas exactement un mois.")) }
         }
         if !store.donnees.comptes.isEmpty || !f.isEmpty { r.append(L(titre: "Patrimoine", valeur: Fmt.e0(c.patrimoine), formule: "Valorisation + soldes des comptes\(f.isEmpty ? "" : " + valeur nette de l’immobilier")\n\(e(t.val)) + \(e(ep))\(f.isEmpty ? "" : " + \(e(im))") = \(e(c.patrimoine))", detail: "L’argent retiré de tes investissements n’y est pas ajouté à part : il est déjà sur un de tes comptes, ou dépensé.")) }

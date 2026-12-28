@@ -14,7 +14,7 @@ struct FormulaireVue: View {
         case .banque(let id): FBanque(x.banques.first { $0.id == id })
         case .compte(let id, let b): FCompte(x.comptes.first { $0.id == id }, b)
         case .solde(let id, let d): if let c = x.comptes.first(where: { $0.id == id }) { FValeur(store.calcul.nomLong(c), c.soldes[d], d, champ: "Solde") { v, n in try store.modifie("Mise à jour modifiée") { try $0.solde(id, v, le: n, ancien: d) } } supprime: { try store.modifie("Mise à jour supprimée") { x in if let i = x.comptes.firstIndex(where: { $0.id == id }) { x.comptes[i].soldes[d] = nil } } } }
-        case .bien(let id): FBien(x.biens.first { $0.id == id }, x.prets.filter { $0.bien == id })
+        case .bien(let id): FBien(x.biens.first { $0.id == id })
         case .estimation(let id, let d): if let b = x.biens.first(where: { $0.id == id }) {
             FValeur(b.nom, d.flatMap { b.valeurs[$0] }, d ?? Jour.aujourdhui, champ: "Valeur estimée") { v, n in
                 guard v > 0 else { throw Invalide("Indique la valeur estimée.") }
@@ -23,6 +23,8 @@ struct FormulaireVue: View {
             } supprime: { if let d { try store.modifie("Estimation supprimée") { x in if let i = x.biens.firstIndex(where: { $0.id == id }) { x.biens[i].valeurs[d] = nil } } } }
         }
         case .remboursement(let id, let k): if let p = x.prets.first(where: { $0.id == id }) { FRemboursement(p, k) }
+        case .credit(let id, let k): FCredit(id, x.prets.filter { $0.bien == id }, k)
+        case .prixDuBien: ExplicationPrix()
         case .reglages: Reglages()
         }
     }
@@ -61,7 +63,7 @@ private struct Formulaire<C: View>: View {
     }
     private func essaie(_ f: () throws -> Void) { do { try f(); dismiss() } catch { erreur = error.localizedDescription } }
 }
-private struct ChampMontant: View {
+struct ChampMontant: View {
     var nom: String, unite = "€"
     @Binding var texte: String
     var indice = ""
@@ -69,7 +71,7 @@ private struct ChampMontant: View {
     var body: some View {
         HStack {
             Text(nom).lineLimit(2).layoutPriority(1).accessibilityHidden(true)
-            HStack(spacing: 4) { TextField(nom, text: $texte, prompt: Text(indice)).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(minWidth: 90).accessibilityLabel(nom); if !unite.isEmpty { Text(unite).foregroundStyle(.secondary) } }
+            HStack(spacing: 4) { TextField(nom, text: $texte, prompt: Text(indice)).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(minWidth: 90).accessibilityLabel(nom); if !unite.isEmpty { Text(unite).foregroundStyle(.secondary).fixedSize() } }
         }
     }
 }
@@ -260,24 +262,27 @@ private struct FCompte: View {
     @State private var type: String
     @State private var banque: String
     @State private var nom: String
+    @State private var taux: String
     @State private var v = ""
     @State private var d = Date()
-    init(_ c: Compte?, _ b: String?) { self.c = c; _type = State(initialValue: c?.type ?? "Compte courant"); _banque = State(initialValue: c?.banque ?? b ?? ""); _nom = State(initialValue: c.map { $0.nom == $0.type ? "" : $0.nom } ?? "") }
+    init(_ c: Compte?, _ b: String?) { self.c = c; _type = State(initialValue: c?.type ?? "Compte courant"); _banque = State(initialValue: c?.banque ?? b ?? ""); _nom = State(initialValue: c.map { $0.nom == $0.type ? "" : $0.nom } ?? ""); _taux = State(initialValue: c?.taux.map(Fmt.champ) ?? "") }
     var body: some View {
         let bs = store.donnees.banques
         Formulaire(c == nil ? "Ajouter un compte" : "Modifier le compte", suppression: c.map { c in Suppression(titre: "Supprimer ce compte", question: "Supprimer \(c.nom) avec tous ses soldes ?") { try store.modifie("\(c.nom) supprimé") { $0.comptes.removeAll { $0.id == c.id } } } }) {
-            let t = nom.trimmingCharacters(in: .whitespaces), n = t.isEmpty ? type : String(t.prefix(40)), b = bs.contains { $0.id == banque } ? banque : nil, j = Jour.texte(d), s = c == nil ? try requis(v, "Solde") : 0
+            let t = nom.trimmingCharacters(in: .whitespaces), n = t.isEmpty ? type : String(t.prefix(40)), b = bs.contains { $0.id == banque } ? banque : nil, j = Jour.texte(d), s = c == nil ? try requis(v, "Solde") : 0, r = try Fmt.nombre(taux, "Rendement").flatMap { $0 > 0 ? $0 : nil }
+            if let r, r > 30 { throw Invalide("Vérifie le rendement : il dépasse 30 %.") }
             try store.modifie(c == nil ? "\(n) ajouté" : "Compte modifié") { x in
-                if let c, let i = x.comptes.rang(c.id) { x.comptes[i].nom = n; x.comptes[i].type = type; x.comptes[i].banque = b; return }
+                if let c, let i = x.comptes.rang(c.id) { x.comptes[i].nom = n; x.comptes[i].type = type; x.comptes[i].banque = b; x.comptes[i].taux = r; return }
                 let id = Donnees.id()
-                x.comptes.append(Compte(id: id, nom: n, type: type, couleur: Donnees.couleurLibre(x.comptes.map(\.couleur)), ordre: (x.comptes.map(\.ordre).max() ?? -1) + 1, banque: b)); try x.solde(id, s, le: j)
+                x.comptes.append(Compte(id: id, nom: n, type: type, couleur: Donnees.couleurLibre(x.comptes.map(\.couleur)), ordre: (x.comptes.map(\.ordre).max() ?? -1) + 1, banque: b, taux: r)); try x.solde(id, s, le: j)
             }
         } contenu: {
             Section {
                 Picker("Type", selection: $type) { ForEach(Compte.types + (Compte.types.contains(type) ? [] : [type]), id: \.self) { Text($0) } }
                 if !bs.isEmpty { Picker("Banque", selection: $banque) { Text("Aucune").tag(""); ForEach(bs) { Text($0.nom).tag($0.id) } } }
                 TextField("Nom (facultatif), ex. Compte joint", text: $nom)
-            }
+                ChampMontant("Rendement par an", $taux, indice: "Facultatif", unite: "%")
+            } footer: { Text("Le rendement est affiché pour information : il ne change aucun solde.") }
             if c == nil { Section { ChampMontant("Solde", $v); ChampDate(date: $d) } }
         }
     }
@@ -286,11 +291,29 @@ private struct FCompte: View {
 // MARK: Immobilier
 
 private struct SaisiePret: Identifiable {
-    var id: String, avant: Pret?, nom = "", montant = "", taux = "", duree = "", debut = Date(), ass = "", dif = "", dift = "p"
+    var id: String, avant: Pret?, nom = "", montant = "", taux = "", duree = "", debut = Date(), ass = "", assTaux = false, assReste = false, dossier = "", dif = "", dift = "p"
     init(_ p: Pret? = nil) {
         id = p?.id ?? Donnees.id(); avant = p; guard let p else { return }
         nom = p.nom; montant = Fmt.champ(p.montant); taux = Fmt.champ(p.taux); duree = Fmt.champ(cents(Double(p.mois) / 12)); debut = Jour.date(p.debut)
-        ass = p.ass > 0 ? Fmt.champ(p.ass) : ""; dif = p.dif > 0 ? "\(p.dif)" : ""; dift = p.dift
+        dossier = p.dossier.map(Fmt.champ) ?? ""; assReste = p.assr == true
+        if let t = p.tauxAss { assTaux = true; ass = Fmt.champ(t) } else { ass = p.ass > 0 ? Fmt.champ(p.ass) : "" }
+        dif = p.dif > 0 ? "\(p.dif)" : ""; dift = p.dift
+    }
+    /// Assurance par mois, et le taux s'il a été saisi.
+    private func assurance(_ m: Double) throws -> (mois: Double, taux: Double?) {
+        guard assTaux else { return (try Fmt.montant(ass, "Assurance") ?? 0, nil) }
+        guard let t = try Fmt.nombre(ass, "Taux d’assurance"), t > 0 else { return (0, nil) }
+        guard t <= 5 else { throw Invalide("Vérifie le taux d’assurance : il dépasse 5 %.") }
+        return (Pret.assurance(m, t), t)
+    }
+    /// En mode taux : ce que cela fait par mois.
+    var assParMois: Double? { assTaux ? (try? Fmt.montant(montant, "")).flatMap { try? assurance($0).mois }.flatMap { $0 > 0 ? $0 : nil } : nil }
+    /// Convertit la saisie quand on change d'unité.
+    mutating func change(enTaux: Bool) {
+        guard enTaux != assTaux else { return }
+        let m = (try? Fmt.montant(montant, "")) ?? 0, v = (try? Fmt.nombre(ass, "")) ?? 0
+        ass = m > 0 && v > 0 ? Fmt.champ(enTaux ? (v * 1_200_000 / m).rounded() / 1000 : Pret.assurance(m, v)) : ""
+        assTaux = enTaux
     }
     func pret(_ bien: String, _ defaut: String, _ ordre: Int) throws -> Pret {
         let m = try Fmt.montantRequis(montant, "Montant emprunté")
@@ -302,8 +325,61 @@ private struct SaisiePret: Identifiable {
         guard mo > 0 else { throw Invalide("Indique la durée du crédit en années.") }
         let df = Int(min(1000, try Fmt.nombre(dif, "Différé") ?? 0).rounded())
         guard df < mo else { throw Invalide("Le différé doit être plus court que le prêt.") }
-        let n = nom.trimmingCharacters(in: .whitespaces)
-        return Pret(id: id, bien: bien, nom: n.isEmpty ? defaut : n, montant: m, taux: t, mois: mo, debut: Jour.texte(debut), ass: try Fmt.montant(ass, "Assurance") ?? 0, dif: df, dift: dift, ra: avant?.ra ?? [:], ordre: avant?.ordre ?? ordre)
+        let n = nom.trimmingCharacters(in: .whitespaces), a = try assurance(m)
+        return Pret(id: id, bien: bien, nom: n.isEmpty ? defaut : n, montant: m, taux: t, mois: mo, debut: Jour.texte(debut), ass: a.mois, dif: df, dift: dift, ra: avant?.ra ?? [:], ordre: avant?.ordre ?? ordre, asst: a.taux, assr: a.taux != nil && assReste ? true : nil, dossier: try Fmt.montant(dossier, "Frais de dossier").flatMap { $0 > 0 ? $0 : nil })
+    }
+}
+private struct ChampsPret: View {
+    @Binding var p: SaisiePret
+    var body: some View {
+        TextField("Nom (facultatif), ex. PTZ", text: $p.nom)
+        ChampMontant("Montant emprunté", $p.montant); ChampMontant("Taux hors assurance", $p.taux, indice: "3,20", unite: "%"); ChampMontant("Durée", $p.duree, indice: "25", unite: "ans")
+        ChampDate(nom: "Première échéance", date: $p.debut, libre: true)
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Assurance", selection: Binding(get: { p.assTaux }, set: { p.change(enTaux: $0) })) { Text("Assurance en €").tag(false); Text("Assurance en %").tag(true) }.pickerStyle(.segmented)
+            if p.assTaux { ChampMontant("Taux d’assurance par an", $p.ass, indice: "0,30", unite: "%") } else { ChampMontant("Assurance par mois", $p.ass) }
+            if p.assTaux {
+                Picker("Calculée sur le capital", selection: $p.assReste) { Text("Initial").tag(false); Text("Restant dû").tag(true) }
+                if let m = p.assParMois { Text("Soit \(Fmt.e2(m)) \(p.assReste ? "le premier mois, puis de moins en moins" : "par mois, pendant tout le crédit").").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        ChampMontant("Frais de dossier", $p.dossier)
+        ChampMontant("Différé, compris dans la durée", $p.dif, indice: "0", unite: "mois")
+        if !p.dif.isEmpty { Picker("Pendant le différé", selection: $p.dift) { Text("Je paie les intérêts").tag("p"); Text("Assurance seule").tag("t") } }
+    }
+}
+/// Un crédit, ajouté ou modifié depuis la fiche du bien.
+private struct FCredit: View {
+    var bien: String, autres: [Pret], avant: Pret?
+    @Environment(Store.self) private var store
+    @State private var p: SaisiePret
+    init(_ bien: String, _ l: [Pret], _ k: String?) {
+        let a = l.first { $0.id == k }
+        self.bien = bien; avant = a; autres = l.filter { $0.id != k }; _p = State(initialValue: SaisiePret(a))
+    }
+    var body: some View {
+        Formulaire(avant == nil ? "Nouveau crédit" : "Crédit", suppression: avant.map { a in Suppression(titre: "Supprimer ce crédit", question: "Supprimer \(a.nom) et ses remboursements anticipés ?") { try store.modifie("\(a.nom) supprimé") { $0.prets.removeAll { $0.id == a.id } } } }) {
+            let y = try p.pret(bien, autres.isEmpty ? "Prêt principal" : "Prêt \(autres.count + 1)", (autres.map(\.ordre).max() ?? -1) + 1)
+            try store.modifie(avant == nil ? "\(y.nom) ajouté" : "Crédit modifié") { x in
+                if let i = x.prets.rang(y.id) { x.prets[i] = y } else { x.prets.append(y) }
+                x.trie()
+            }
+        } contenu: { ChampsPret(p: $p) }
+    }
+}
+private struct SaisieLocation {
+    var loue = false, loyer = "", mois = "12", tf = "", copro = "", ass = "", gestion = "", entretien = ""
+    init(_ l: Location?) {
+        guard let l else { return }
+        func z(_ x: Double) -> String { x > 0 ? Fmt.champ(x) : "" }
+        loue = true; loyer = z(l.loyer); mois = Fmt.champ(l.mois); tf = z(l.tf); copro = z(l.copro); ass = z(l.ass); gestion = z(l.gestion); entretien = z(l.entretien)
+    }
+    func location() throws -> Location? {
+        guard loue else { return nil }
+        let n = try Fmt.nombre(mois, "Mois loués") ?? 12
+        guard n <= 12 else { throw Invalide("Mois loués par an : 12 au maximum.") }
+        return Location(loyer: try Fmt.montantRequis(loyer, "Loyer par mois"), mois: n, tf: try Fmt.montant(tf, "Taxe foncière") ?? 0, copro: try Fmt.montant(copro, "Copropriété") ?? 0,
+                        ass: try Fmt.montant(ass, "Assurance du bien") ?? 0, gestion: try Fmt.montant(gestion, "Gestion") ?? 0, entretien: try Fmt.montant(entretien, "Entretien") ?? 0)
     }
 }
 private struct FBien: View {
@@ -317,22 +393,23 @@ private struct FBien: View {
     @State private var apport: String
     @State private var part: String
     @State private var l: [SaisiePret]
-    init(_ b: Bien?, _ p: [Pret]) {
+    @State private var loc: SaisieLocation
+    init(_ b: Bien?) {
         func z(_ x: Double?) -> String { x.map { $0 > 0 ? Fmt.champ($0) : "" } ?? "" }
         self.b = b; _nom = State(initialValue: b?.nom ?? ""); _prix = State(initialValue: z(b?.prix)); _d = State(initialValue: b.map { Jour.date($0.date) } ?? Date())
         _notaire = State(initialValue: z(b?.notaire)); _travaux = State(initialValue: z(b?.travaux)); _apport = State(initialValue: z(b?.apport)); _part = State(initialValue: Fmt.champ(b?.part ?? 100))
-        _l = State(initialValue: b == nil ? [] : p.map { SaisiePret($0) })
+        _l = State(initialValue: []); _loc = State(initialValue: SaisieLocation(b?.loc))
     }
     var body: some View {
         Formulaire(b == nil ? "Ajouter un bien" : "Modifier le bien", suppression: b.map { b in Suppression(titre: "Supprimer ce bien", question: "Supprimer \(b.nom) et ses crédits ?") { try store.modifie("\(b.nom) supprimé") { x in x.biens.removeAll { $0.id == b.id }; x.prets.removeAll { $0.bien == b.id } } } }) {
             let id = b?.id ?? Donnees.id(), n = try nomRequis(nom, "ce bien"), q = try Fmt.nombre(part, "Part détenue") ?? 100
             guard q > 0, q <= 100 else { throw Invalide("La part détenue doit être entre 1 et 100 %.") }
             let y = Bien(id: id, nom: n, prix: try Fmt.montantRequis(prix, "Prix d’achat"), date: Jour.texte(d), notaire: try Fmt.montant(notaire, "Frais de notaire") ?? 0, travaux: try Fmt.montant(travaux, "Travaux") ?? 0,
-                         apport: try Fmt.montant(apport, "Apport") ?? 0, part: q, ordre: b?.ordre ?? (store.donnees.biens.map(\.ordre).max() ?? -1) + 1, valeurs: b?.valeurs ?? [:])
+                         apport: try Fmt.montant(apport, "Apport") ?? 0, part: q, ordre: b?.ordre ?? (store.donnees.biens.map(\.ordre).max() ?? -1) + 1, valeurs: b?.valeurs ?? [:], loc: try loc.location())
             let ps = try l.enumerated().map { try $1.pret(id, l.count > 1 ? "Prêt \($0 + 1)" : "Prêt principal", $0) }
             try store.modifie(b == nil ? "\(n) ajouté" : "Bien modifié") { x in
                 if let i = x.biens.rang(id) { x.biens[i] = y } else { x.biens.append(y) }
-                x.prets.removeAll { $0.bien == id }; x.prets += ps; x.trie()
+                x.prets += ps; x.trie()
             }
         } contenu: {
             Section {
@@ -340,17 +417,24 @@ private struct FBien: View {
                 ChampMontant("Prix d’achat", $prix); ChampDate(nom: "Date d’achat", date: $d, libre: true)
                 ChampMontant("Frais de notaire", $notaire); ChampMontant("Travaux", $travaux); ChampMontant("Apport", $apport); ChampMontant("Part détenue", $part, unite: "%")
             }
-            ForEach($l) { $p in
-                Section {
-                    TextField("Nom (facultatif), ex. PTZ", text: $p.nom)
-                    ChampMontant("Montant emprunté", $p.montant); ChampMontant("Taux hors assurance", $p.taux, indice: "3,20", unite: "%"); ChampMontant("Durée", $p.duree, indice: "25", unite: "ans")
-                    ChampDate(nom: "Première échéance", date: $p.debut, libre: true); ChampMontant("Assurance par mois", $p.ass)
-                    ChampMontant("Différé, compris dans la durée", $p.dif, indice: "0", unite: "mois")
-                    if !p.dif.isEmpty { Picker("Pendant le différé", selection: $p.dift) { Text("Je paie les intérêts").tag("p"); Text("Assurance seule").tag("t") } }
-                    Button("Retirer ce crédit", role: .destructive) { let id = p.id; l.removeAll { $0.id == id } }
-                } header: { Text("Crédit") }
+            Section {
+                Toggle("Bien loué", isOn: $loc.loue)
+                if loc.loue {
+                    ChampMontant("Loyer par mois, hors charges", $loc.loyer); ChampMontant("Mois loués par an", $loc.mois, unite: "mois")
+                    ChampMontant("Taxe foncière par an", $loc.tf); ChampMontant("Copropriété par an", $loc.copro); ChampMontant("Assurance du bien par an", $loc.ass)
+                    ChampMontant("Gestion par an", $loc.gestion); ChampMontant("Entretien par an", $loc.entretien)
+                }
+            } footer: { if loc.loue { Text("Saisis les montants du bien entier, même si tu n’en détiens qu’une part. Pour la copropriété, ne compte que ce que le locataire ne te rembourse pas.") } }
+            // Ensuite, les crédits se gèrent depuis la fiche du bien.
+            if b == nil {
+                ForEach($l) { $p in
+                    Section {
+                        ChampsPret(p: $p)
+                        Button("Retirer ce crédit", role: .destructive) { let id = p.id; l.removeAll { $0.id == id } }
+                    } header: { Text("Crédit") }
+                }
+                Button("Ajouter un crédit", systemImage: "plus") { l.append(SaisiePret()) }
             }
-            Button("Ajouter un crédit", systemImage: "plus") { l.append(SaisiePret()) }
         }
     }
 }

@@ -23,7 +23,7 @@ struct Epargne: View {
                         ForEach(g.l) { k in
                             Divider()
                             Button { nav.feuille = .soldes(k.id) } label: {
-                                Ligne(c.nomCourt(k), c.solde(k).map(Fmt.e2) ?? "—", detail: [k.type == c.nomCourt(k) ? nil : k.type, c.dernierSolde(k).map { Jour.long($0.d) }].compactMap { $0 }.joined(separator: ", ")) { Pastille(c: k.couleur) }
+                                Ligne(c.nomCourt(k), c.solde(k).map(Fmt.e2) ?? "—", detail: [k.type == c.nomCourt(k) ? nil : k.type, k.taux.map { "\(Fmt.champ($0)) % par an" }, c.dernierSolde(k).map { Jour.long($0.d) }].compactMap { $0 }.joined(separator: ", ")) { Pastille(c: k.couleur) }
                             }.buttonStyle(.plain)
                         }
                         if let b = g.b { Divider(); Button("Ajouter un compte", systemImage: "plus") { nav.feuille = .compte(nil, banque: b.id) }.font(.subheadline) }
@@ -31,7 +31,13 @@ struct Epargne: View {
                 }
                 Carte {
                     Button("Ajouter une banque", systemImage: "plus") { nav.feuille = .banque(nil) }
-                    if !x.comptes.isEmpty { Divider(); NavigationLink { HistoriqueSoldes() } label: { Ligne("Historique", "", detail: "Soldes saisis, versements et retraits") { Image(systemName: "clock") } } }
+                }
+            }
+        }
+        .toolbar {
+            if !x.comptes.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Plus", systemImage: "ellipsis") { NavigationLink { HistoriqueSoldes() } label: { Label("Historique", systemImage: "clock") } }
                 }
             }
         }

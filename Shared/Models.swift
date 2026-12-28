@@ -31,14 +31,27 @@ struct Banque: Codable, Equatable, Identifiable { var id = ""; var nom: String, 
 struct Compte: Codable, Equatable, Identifiable {
     var id = ""
     var nom: String, type: String, couleur = 8, ordre = 99, banque: String? = nil
+    /// Rendement en % par an, pour information : il n'entre dans aucun calcul.
+    var taux: Double? = nil
     var soldes: [String: Double] = [:], heures: [String: Double] = [:]
-    static let types = ["Compte courant", "Livret A", "LDDS", "LEP", "Livret jeune", "PEL", "CEL", "Autre"]
+    static let types = ["Compte courant", "Livret A", "LDDS", "LEP", "Livret jeune", "PEL", "CEL", "Compte à terme", "Autre"]
+}
+/// Montants habituels d'un bien loué, pour le bien entier. Le site garde ce champ sans l'afficher.
+struct Location: Codable, Equatable {
+    /// Loyer par mois, hors charges.
+    var loyer: Double, mois = 12.0
+    /// Charges par an, non récupérées sur le locataire.
+    var tf = 0.0, copro = 0.0, ass = 0.0, gestion = 0.0, entretien = 0.0
+    var loyers: Double { cents(loyer * mois) }
+    var charges: Double { cents(tf + copro + ass + gestion + entretien) }
 }
 struct Bien: Codable, Equatable, Identifiable {
     var id = ""
     var nom: String, prix: Double, date: String
     var notaire = 0.0, travaux = 0.0, apport = 0.0, part = 100.0, ordre = 0
     var valeurs: [String: Double] = [:]
+    /// Nil : le bien n'est pas loué.
+    var loc: Location? = nil
 }
 struct Remboursement: Codable, Equatable {
     var d: String, m: Double
@@ -53,6 +66,15 @@ struct Pret: Codable, Equatable, Identifiable {
     /// Pendant le différé — « p » : intérêts payés, « t » : intérêts reportés.
     var dift = "p"
     var ra: [String: Remboursement] = [:], ordre = 99
+    /// Taux d'assurance saisi, en % par an. `ass` garde le montant du premier mois, seul lu par le site.
+    var asst: Double? = nil
+    /// Vrai : l'assurance se calcule sur le capital restant dû et baisse avec lui. Sinon, sur le capital emprunté.
+    var assr: Bool? = nil
+    /// Payés une fois, au départ. Comptés dans le coût du crédit, pas dans la mensualité.
+    var dossier: Double? = nil
+    /// Le taux ne vaut que s'il correspond encore à `ass`, que le site peut avoir modifié.
+    var tauxAss: Double? { asst.flatMap { Self.assurance(montant, $0) == ass ? $0 : nil } }
+    static func assurance(_ montant: Double, _ taux: Double) -> Double { cents(montant * taux / 1200) }
 }
 
 struct Donnees: Equatable {
@@ -103,28 +125,34 @@ extension Banque {
     init(from d: Decoder) throws { let c = try d.container(keyedBy: CodingKeys.self); self.init(nom: c.lis(.nom, "Sans nom"), ordre: c.entier(.ordre, 99)) }
 }
 extension Compte {
-    enum CodingKeys: String, CodingKey { case nom, type, couleur, ordre, banque, soldes, heures }
+    enum CodingKeys: String, CodingKey { case nom, type, couleur, ordre, banque, taux, soldes, heures }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(nom: c.lis(.nom, "Sans nom"), type: c.lis(.type, "Autre"), couleur: c.couleur(.couleur), ordre: c.entier(.ordre, 99),
-                  banque: c.lis(.banque, nil), soldes: c.dates(.soldes), heures: c.dates(.heures))
+                  banque: c.lis(.banque, nil), taux: c.lis(.taux, nil), soldes: c.dates(.soldes), heures: c.dates(.heures))
     }
 }
 extension Bien {
-    enum CodingKeys: String, CodingKey { case nom, prix, date, notaire, travaux, apport, part, ordre, valeurs }
+    enum CodingKeys: String, CodingKey { case nom, prix, date, notaire, travaux, apport, part, ordre, valeurs, loc }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(nom: c.lis(.nom, "Sans nom"), prix: try c.decode(Double.self, forKey: .prix), date: try c.jour(.date), notaire: c.lis(.notaire, 0), travaux: c.lis(.travaux, 0),
-                  apport: c.lis(.apport, 0), part: c.lis(.part, 100), ordre: c.entier(.ordre, 0), valeurs: c.dates(.valeurs))
+                  apport: c.lis(.apport, 0), part: c.lis(.part, 100), ordre: c.entier(.ordre, 0), valeurs: c.dates(.valeurs), loc: c.lis(.loc, nil))
+    }
+}
+extension Location {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(loyer: try c.decode(Double.self, forKey: .loyer), mois: min(12, max(0, c.lis(.mois, 12))), tf: c.lis(.tf, 0), copro: c.lis(.copro, 0), ass: c.lis(.ass, 0), gestion: c.lis(.gestion, 0), entretien: c.lis(.entretien, 0))
     }
 }
 extension Pret {
-    enum CodingKeys: String, CodingKey { case bien, nom, montant, taux, mois, debut, ass, dif, dift, ra, ordre }
+    enum CodingKeys: String, CodingKey { case bien, nom, montant, taux, mois, debut, ass, dif, dift, ra, ordre, asst, assr, dossier }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(bien: c.lis(.bien, "principal"), nom: c.lis(.nom, "Prêt"), montant: try c.decode(Double.self, forKey: .montant), taux: c.lis(.taux, 0),
                   mois: min(1200, max(1, c.entier(.mois, 1))), debut: try c.jour(.debut), ass: c.lis(.ass, 0), dif: max(0, c.entier(.dif, 0)), dift: c.lis(.dift, "p"),
-                  ra: (c.dico(.ra) as [String: Remboursement]).filter { Jour.valide($0.value.d) }, ordre: c.entier(.ordre, 99))
+                  ra: (c.dico(.ra) as [String: Remboursement]).filter { Jour.valide($0.value.d) }, ordre: c.entier(.ordre, 99), asst: c.lis(.asst, nil), assr: c.lis(.assr, nil), dossier: c.lis(.dossier, nil))
     }
 }
 extension Remboursement {

@@ -306,8 +306,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				DEVELOPMENT_TEAM = CUGJ2X8R4S;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protège l’accès à tes investissements.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protège l’accès à tes investissements.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -327,8 +327,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				DEVELOPMENT_TEAM = CUGJ2X8R4S;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protège l’accès à tes investissements.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID protège l’accès à tes investissements.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -354,16 +354,6 @@
 			};
 			name = Debug;
 		};
-		1A5E0000000000000000007A /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.maximelizot.mesinvestissements.uitests;
-				SDKROOT = iphoneos;
-				TEST_TARGET_NAME = MesInvestissements;
-			};
-			name = Debug;
-		};
 		1A5E0000000000000000002B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -374,6 +364,16 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MesInvestissements.app/MesInvestissements";
 			};
 			name = Release;
+		};
+		1A5E0000000000000000007A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.maximelizot.mesinvestissements.uitests;
+				SDKROOT = iphoneos;
+				TEST_TARGET_NAME = MesInvestissements;
+			};
+			name = Debug;
 		};
 		1A5E0000000000000000007B /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -406,20 +406,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		1A5E00000000000000000071 /* Build configuration list for PBXNativeTarget "MesInvestissementsUITests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				1A5E0000000000000000007A /* Debug */,
-				1A5E0000000000000000007B /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		1A5E00000000000000000025 /* Build configuration list for PBXProject "MesInvestissements" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				1A5E00000000000000000023 /* Debug */,
 				1A5E00000000000000000024 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A5E00000000000000000071 /* Build configuration list for PBXNativeTarget "MesInvestissementsUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A5E0000000000000000007A /* Debug */,
+				1A5E0000000000000000007B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -73,11 +73,6 @@ struct Investissements: View {
             Divider()
             Button("Ajouter un support", systemImage: "plus") { nav.feuille = .support(nil) }
         }
-        Carte {
-            NavigationLink { Historique(sel: sel) } label: { Ligne("Historique", "", detail: "Années, mois, mouvements, mises à jour") { Image(systemName: "clock") } }
-            Divider()
-            NavigationLink { Explication(sel: sel) } label: { Ligne("Comment c’est calculé", "", detail: "Le détail de chaque chiffre") { Image(systemName: "function") } }
-        }
     }
     private func chiffres(_ c: Calcul, _ t: Somme, _ sel: String?) -> [Chiffre] {
         var l = [Chiffre(nom: "Total versé", valeur: Fmt.e0(t.neuf)), Chiffre(nom: "Retiré", valeur: Fmt.e0(t.retire))]
